@@ -1,14 +1,7 @@
-name: reading-time
-
-# Метка "N слов · M мин" разъезжается молча: текст правят, число остаётся.
-# Этот гейт ловит расхождение на PR, пока оно не уехало в прод.
+name: site checks
 
 on:
   pull_request:
-    paths:
-      - 'objects/**/*.html'
-      - 'essays/**/*.html'
-      - 'scripts/update_reading_time.py'
   workflow_dispatch:
 
 jobs:
@@ -16,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -26,3 +21,14 @@ jobs:
 
       - name: preflight
         run: python3 scripts/preflight.py
+
+      - name: Внутренние ссылки и ресурсы
+        run: python3 scripts/check_links.py
+
+      - name: Установка Chromium для проверок
+        run: |
+          python3 -m pip install playwright==1.62.0
+          python3 -m playwright install --with-deps chromium
+
+      - name: Поиск, карта и график Бенфорда
+        run: python3 scripts/browser_smoke.py

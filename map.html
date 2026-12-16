@@ -76,6 +76,8 @@
     font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em;
   }
   .map-controls button:hover { border-color: #111; color: #111; }
+  #map-focus { max-width: min(100%, 28rem); font: inherit; }
+  .map-controls label:has(#map-focus) { flex-wrap: wrap; min-width: 0; }
 
   .node-label {
     font-family: var(--font-mono);
@@ -119,6 +121,15 @@
 
   <hr class="section-divider">
 
+  <div class="map-controls">
+    <label>ближайшие связи
+      <select id="map-focus">
+        <option value="">все материалы</option>
+      </select>
+    </label>
+    <a id="focus-page" hidden>открыть материал →</a>
+  </div>
+
   <div class="map-frame">
     <svg id="graph"></svg>
     <div class="map-legend" id="legend"></div>
@@ -142,7 +153,7 @@
   <span class="footer-by">Александр Давыдов · <a href="https://davydov.my/" rel="noopener">davydov.my</a></span>
 </footer>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="assets/vendor/d3-7.8.5.min.js"></script>
 <script>
 (async () => {
   const TYPE_RU = {
@@ -215,6 +226,9 @@
   const svg = d3.select('#graph');
   const tip = document.getElementById('tip');
   const stats = document.getElementById('stats');
+  const focusSelect = document.getElementById('map-focus');
+  const focusPage = document.getElementById('focus-page');
+  let focusId = '';
 
   let width = 0, height = 0;
   const measure = () => {
@@ -231,7 +245,7 @@
     .scaleExtent([0.25, 4])
     .on('zoom', (e) => {
       g.attr('transform', e.transform);
-      g.selectAll('.node-label').style('opacity', e.transform.k > 1.5 ? 1 : 0);
+      g.selectAll('.node-label').style('opacity', d => e.transform.k > 1.5 || d.id === focusId ? 1 : 0);
     });
   svg.call(zoom);
   svg.on('dblclick.zoom', null);
@@ -244,9 +258,12 @@
 
   // copy nodes/edges so d3 can mutate
   const nodes = data.nodes.map(n => ({ ...n }));
-  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  for (const node of nodes.slice().sort((a, b) => a.title.localeCompare(b.title, 'ru'))) {
+    focusSelect.add(new Option(`${node.title} · ${TYPE_RU[node.type] || node.type}`, node.id));
+  }
   const edges = data.edges
-    .filter(e => byId[e.from] && byId[e.to])
+    .filter(e => byId.has(e.from) && byId.has(e.to))
     .map(e => ({ source: e.from, target: e.to }));
 
   const simulation = d3.forceSimulation(nodes)
@@ -260,6 +277,7 @@
 
   const groups = nodeSel.data(nodes).enter().append('g')
     .attr('class', 'node')
+    .attr('data-id', d => d.id)
     .style('cursor', 'pointer')
     .call(d3.drag()
       .on('start', (e, d) => { if (!e.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
@@ -315,7 +333,6 @@
         return (sId === d.id || tId === d.id) ? 1 : 0.15;
       });
       // tooltip
-      const frame = svg.node().getBoundingClientRect();
       const transform = d3.zoomTransform(svg.node());
       const sx = d.x * transform.k + transform.x;
       const sy = d.y * transform.k + transform.y;
@@ -327,7 +344,7 @@
       groups.selectAll('circle').attr('r', 14).attr('opacity', 1);
       groups.selectAll('.node-glyph').attr('opacity', 1);
       const t = d3.zoomTransform(svg.node());
-      groups.selectAll('.node-label').style('opacity', t.k > 1.5 ? 1 : 0);
+      groups.selectAll('.node-label').style('opacity', n => t.k > 1.5 || n.id === focusId ? 1 : 0);
       links.attr('stroke', '#e0e0e0').attr('stroke-opacity', 1);
       tip.style.display = 'none';
     }
@@ -341,28 +358,50 @@
   });
 
   const applyFilter = () => {
-    let visibleNodes = 0, visibleEdges = 0;
-    groups.style('display', d => {
-      const ok = enabled[d.type];
-      if (ok) visibleNodes++;
-      return ok ? null : 'none';
-    });
-    links.style('display', d => {
-      const sType = (typeof d.source === 'object' ? d.source : byId[d.source]).type;
-      const tType = (typeof d.target === 'object' ? d.target : byId[d.target]).type;
-      const ok = enabled[sType] && enabled[tType];
-      if (ok) visibleEdges++;
-      return ok ? null : 'none';
-    });
-    stats.textContent = `узлов: ${visibleNodes} · связей: ${visibleEdges}`;
+    const visibleNodes = nodes.filter(d => d.id === focusId ||
+      (enabled[d.type] && (!focusId || adj[focusId].has(d.id))));
+    const visibleIds = new Set(visibleNodes.map(d => d.id));
+    const visibleEdges = edges.filter(d => visibleIds.has(d.source.id) && visibleIds.has(d.target.id) &&
+      (!focusId || d.source.id === focusId || d.target.id === focusId));
+    const visibleLinks = new Set(visibleEdges);
+    groups.style('display', d => visibleIds.has(d.id) ? null : 'none');
+    links.style('display', d => visibleLinks.has(d) ? null : 'none');
+    stats.textContent = `узлов: ${visibleNodes.length} · связей: ${visibleEdges.length}`;
+
+    const linkForce = simulation.force('link');
+    linkForce.links([]);
+    simulation.nodes(visibleNodes);
+    linkForce.links(visibleEdges);
+    simulation.alpha(0.8).restart();
   };
-  applyFilter();
+
+  const setFocus = (id, updateUrl = false) => {
+    const node = byId.get(id);
+    focusId = node?.id || '';
+    focusSelect.value = focusId;
+    focusPage.hidden = !focusId;
+    if (node) focusPage.href = node.url;
+    else focusPage.removeAttribute('href');
+    onHover(null, false);
+    svg.call(zoom.transform, d3.zoomIdentity);
+    applyFilter();
+
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      if (focusId) url.searchParams.set('node', focusId);
+      else url.searchParams.delete('node');
+      if (url.href !== window.location.href) history.pushState(null, '', url);
+    }
+  };
+  const restoreFocus = () => setFocus(new URLSearchParams(window.location.search).get('node'));
+  focusSelect.addEventListener('change', () => setFocus(focusSelect.value, true));
+  window.addEventListener('popstate', restoreFocus);
+  restoreFocus();
 
   document.getElementById('reset').onclick = () => {
-    svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
     Object.keys(enabled).forEach(t => enabled[t] = true);
     filters.querySelectorAll('input').forEach(i => { i.checked = true; });
-    applyFilter();
+    setFocus('', true);
   };
   document.getElementById('zoomIn').onclick = () => svg.transition().call(zoom.scaleBy, 1.4);
   document.getElementById('zoomOut').onclick = () => svg.transition().call(zoom.scaleBy, 1/1.4);

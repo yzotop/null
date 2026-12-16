@@ -301,25 +301,45 @@
 
   const escapeHTML = (s) => s.replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-  const highlight = (text, query) => {
-    if (!query) return escapeHTML(text);
-    const esc = escapeHTML(text);
-    const qe = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return esc.replace(new RegExp('(' + qe + ')', 'ig'), '<mark>$1</mark>');
+  const ALIASES = {
+    'es-clt': 'цпт',
+    'st-clt': 'цпт',
+    'es-lln': 'збч',
+    'vi-lln': 'збч',
+    'vi-normal': 'гауссово распределение колокол',
+    'pr-prisoners': 'дилемма узника',
   };
 
-  const score = (node, query) => {
-    const q = query.toLowerCase();
-    const t = node.title.toLowerCase();
-    const ty = (TYPE_RU[node.type] || node.type).toLowerCase();
-    const id = node.id.toLowerCase();
-    let s = 0;
-    if (t === q) s += 10;
-    if (t.startsWith(q)) s += 5;
-    if (t.includes(q)) s += 3;
-    if (ty.includes(q)) s += 2;
-    if (id.includes(q)) s += 1;
-    return s;
+  const normalize = text => text.toLowerCase().replaceAll('ё', 'е').replace(/\s+/g, ' ').trim();
+  const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  const highlight = (text, pattern) => {
+    if (!pattern) return escapeHTML(text);
+    let end = 0;
+    let html = '';
+    for (const match of text.matchAll(pattern)) {
+      html += escapeHTML(text.slice(end, match.index)) + '<mark>' + escapeHTML(match[0]) + '</mark>';
+      end = match.index + match[0].length;
+    }
+    return html + escapeHTML(text.slice(end));
+  };
+
+  const score = (node, phrase, terms) => {
+    const title = normalize(node.title);
+    const type = normalize(TYPE_RU[node.type] || node.type);
+    const id = normalize(node.id);
+    const aliases = ALIASES[node.id] || '';
+    let points = 0;
+    for (const term of terms) {
+      if (title.includes(term)) points += 3;
+      else if (aliases.includes(term) || type.includes(term)) points += 2;
+      else if (id.includes(term)) points += 1;
+      else return 0;
+    }
+    if (title === phrase) return points + 15;
+    if (title.startsWith(phrase)) return points + 5;
+    if (title.includes(phrase)) return points + 3;
+    return points;
   };
 
   const renderTypes = () => {
@@ -349,13 +369,13 @@
     return a.slice(0, n);
   };
 
-  const renderRow = (node, query) => {
+  const renderRow = (node, pattern) => {
     const color = COLORS[node.type] || '#111';
     const sec = SECTION[node.type] || '';
     return '<a class="find-row" href="' + node.url + '" data-id="' + node.id + '">' +
       '<span class="ftype" style="color:' + color + '">' + (TYPE_RU[node.type] || node.type) + '</span>' +
       '<span class="fglyph">' + escapeHTML(node.glyph || '·') + '</span>' +
-      '<span class="ftitle">' + highlight(node.title, query) + '</span>' +
+      '<span class="ftitle">' + highlight(node.title, pattern) + '</span>' +
       '<span class="fpath">' + sec + '</span>' +
       '</a>';
   };
@@ -390,12 +410,16 @@
 
   const run = () => {
     const query = qEl.value.trim();
-    let pool = activeType === 'all' ? nodes : nodes.filter(n => n.type === activeType);
+    const pool = activeType === 'all' ? nodes : nodes.filter(n => n.type === activeType);
 
     if (!query) { renderEmpty(); return; }
 
+    const phrase = normalize(query);
+    const terms = [...new Set(phrase.split(' '))];
+    const pattern = new RegExp(terms.slice().sort((a, b) => b.length - a.length)
+      .map(term => escapeRegExp(term).replaceAll('е', '[её]')).join('|'), 'gi');
     const scored = pool
-      .map(n => ({ n, s: score(n, query) }))
+      .map(n => ({ n, s: score(n, phrase, terms) }))
       .filter(x => x.s > 0)
       .sort((a, b) => b.s - a.s || a.n.title.localeCompare(b.n.title))
       .slice(0, 20)
@@ -404,7 +428,7 @@
     if (!scored.length) { renderNone(query); return; }
 
     counterEl.textContent = 'найдено: ' + scored.length + ' объектов · по запросу "' + query + '"';
-    resultsEl.innerHTML = '<div class="find-list">' + scored.map(n => renderRow(n, query)).join('') + '</div>';
+    resultsEl.innerHTML = '<div class="find-list">' + scored.map(n => renderRow(n, pattern)).join('') + '</div>';
     currentList = scored;
     activeIdx = 0;
     updateActive();
