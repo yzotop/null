@@ -13,7 +13,7 @@ Writes: ничего. Только печатает.
 скриптов: не «сайт неправильный», а «сайт правильный, но набор шагов
 выполнен в неверном порядке или не до конца».
 
-Счётчики страниц не переизобретаются: count_pages/is_redirect
+Правила подсчёта страниц
 импортируются из update_counts.py, чтобы две реализации не разъехались.
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ def is_site_url(url: str) -> bool:
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
     from update_counts import (  # noqa: E402
-        count_pages, collect_counts, build_rules, plural)
+        ESSAY_INDEX, collect_counts, build_rules, plural, recount_essay_index)
     COUNT_PAGES_OK = True
 except Exception as exc:  # pragma: no cover - диагностика, не логика
     COUNT_PAGES_OK = False
@@ -316,50 +316,25 @@ def check_lastmod_fresh() -> None:
 # ── 3 · согласованность essays/index.html ───────────────────────────
 def check_essay_index() -> None:
     head("3 · счётчики на страницах")
-    print("   ── essays/index.html: правятся руками ──")
-    path = os.path.join(ROOT, "essays", "index.html")
-    with open(path, encoding="utf-8") as f:
-        s = f.read()
-
-    sec: dict[str, int] = {}
-    for sid in re.findall(r'id="(s\d+)"', s):
-        m = re.compile(r'<span class="essay-section-count">(\d+)</span>').search(
-            s, s.index(f'id="{sid}"'))
-        if m:
-            sec[sid] = int(m.group(1))
-    card: dict[str, int] = {}
-    for sid in re.findall(r'href="#(s\d+)"', s):
-        m = re.compile(r'<div class="card-num">(\d+) эссе</div>').search(
-            s, s.index(f'href="#{sid}"'))
-        if m:
-            card[sid] = int(m.group(1))
-
-    bad = [(k, sec[k], card.get(k)) for k in sorted(sec) if sec[k] != card.get(k)]
-    print(f"   секций: {len(sec)}, карточек: {len(card)}")
-    if bad:
-        print(f"   БЛОКЕР: расхождений заголовок/карточка — {len(bad)}:")
-        for sid, a, b in bad:
-            print(f"      §{sid[1:]}: заголовок {a} ≠ карточка {b}")
-        blockers.append("essays/index.html: счётчик секции ≠ карточке")
-    else:
-        print("   заголовок = карточка во всех секциях ✓")
-
-    total = sum(sec.values())
     if not COUNT_PAGES_OK:
-        print(f"   count_pages не импортировался ({COUNT_PAGES_ERR}).")
-        print(f"   сумма счётчиков — {total}. СВЕРИТЬ РУКАМИ с числом эссе.")
-        warnings.append("count_pages не импортировался, сумма не сверена")
+        print(f"   update_counts не импортировался: {COUNT_PAGES_ERR}")
+        blockers.append("не удалось сверить счётчики")
         return
-    essays = count_pages("essays")
-    print(f"   сумма счётчиков {total} vs эссе на диске {essays}", end="   ")
-    if total == essays:
-        print("✓")
+
+    with open(os.path.join(ROOT, ESSAY_INDEX), encoding="utf-8") as file:
+        source = file.read()
+    try:
+        expected, sections = recount_essay_index(source)
+    except ValueError as exc:
+        print(f"   БЛОКЕР: {exc}")
+        blockers.append(str(exc))
     else:
-        print("✗")
-        print("   БЛОКЕР: сумма счётчиков секций ≠ числу не-редиректных страниц")
-        print("   в essays/. Записи, ведущие в objects/, в счётчик не входят —")
-        print("   если расхождение равно их числу, поправьте счётчик секции.")
-        blockers.append("essays/index.html: сумма счётчиков ≠ числу эссе")
+        print(f"   essays/index.html: {len(sections)} секций, {sum(sections.values())} эссе")
+        if expected != source:
+            print("   БЛОКЕР: счётчики устарели. Запусти scripts/update_counts.py.")
+            blockers.append("essays/index.html: счётчики устарели")
+        else:
+            print("   счётчики секций и карточек совпадают с оглавлением ✓")
     check_script_counts()
 
 
@@ -879,7 +854,7 @@ def summary() -> int:
    а не только после новой страницы: lastmod меняется от любой правки
    файла, включая машинную (прогон build-backlinks.js).
 
-   Счётчики в essays/index.html правятся руками, два числа на секцию.""")
+   Счётчики в essays/index.html обновляет scripts/update_counts.py.""")
     return 1 if blockers else 0
 
 

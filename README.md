@@ -25,47 +25,17 @@ null/
 └── graph-health.py         диагностика графа
 ```
 
-Числа в `man.html` и `index.html` поддерживает `scripts/update_counts.py` —
-править их руками не нужно.
-
-`scripts/update_counts.py` про `essays/index.html` не знает вообще.
-Оба числа секции — `essay-section-count` в заголовке и `card-num`
-в карточке категории вверху страницы — правятся руками при добавлении
-эссе. Забыть второе легко: расхождение видно на странице, но ничего
-не ломает, и потому живёт долго.
-
 ### Счётчики в `essays/index.html`
 
-Три числа рядом никогда не совпадают, и это конвенция, а не ошибка:
+`python3 scripts/update_counts.py` обновляет счётчики в `man.html`,
+`index.html` и оглавлении эссе. При добавлении эссе внеси в нужную секцию
+ссылку `essay-item` и запусти скрипт. Он берёт число эссе из записей
+секции и обновляет заголовок и карточку категории одновременно.
 
-| что считаем | на август 2026 |
-| --- | --- |
-| записей `essay-item` в индексе | 118 |
-| сумма счётчиков секций | 114 |
-| файлов `*.html` в `essays/` | 116 |
-
-Расхождение сверху дают **кросс-ссылки** — записи, ведущие на эссе,
-которые живут внутри страниц объектов. Их четыре:
-
-- `../objects/numbers/constants/pi.html#essay` — §07
-- `../objects/numbers/constants/phi.html#essay` — §07
-- `../objects/numbers/constants/euler.html#essay` — §07
-- `../objects/statistics/inference/cuped.html#essay` — §06
-
-В индексе они выставлены, в счётчик секции не входят — счётчик считает
-файлы в `essays/`. 118 − 4 = 114.
-
-Заводя новую кросс-ссылку, счётчик секции и `card-num` **не трогай**:
-запись прибавляется, число эссе — нет.
-
-Расхождение снизу дают две редирект-заглушки, оставшиеся после
-переименований (`two-systems.html`, `cognitive-biases.html` →
-`oshibki-po-pravilam.html`). `count_pages` в `scripts/update_counts.py`
-их отсекает — см. `is_redirect`. 116 − 2 = 114.
-
-Инвариант, который должен держаться: сумма счётчиков секций равна числу
-не-редиректных файлов в `essays/`, а в каждой секции счётчик в заголовке
-равен числу в карточке категории. Оба проверяет `scripts/preflight.py`.
+Оглавление может содержать кросс-ссылки на материалы в `objects/`.
+Счётчики учитывают только страницы эссе в `essays/`, без редиректов.
+`preflight` сверяет числа каждой секции и сообщает о дубликатах
+или отсутствующих в оглавлении эссе.
 
 ### `<title>` и `h1` — разные строки, и это не дефект
 
@@ -95,7 +65,7 @@ null/
 
 | скрипт | пишет | якорь | надзор |
 | --- | --- | --- | --- |
-| `scripts/update_counts.py` | `man.html`, `index.html` — цифры | 16 regex по контексту (`граф связей · `, `card-count-num`, …) | preflight 3 |
+| `scripts/update_counts.py` | `man.html`, `index.html`, `essays/index.html` — цифры | контекст счётчиков и ссылки `essay-item` | preflight 3 |
 | `scripts/update_meta.py` | `essays/*.html` — мета-блок | `<!-- meta: … -->` … `<!-- /meta -->`, вставка после `<title>` | preflight 8 |
 | `scripts/generate_sitemap.py` | `sitemap.xml` целиком | якоря нет, файл пересобирается | preflight 2 |
 | `data/build-backlinks.js` | страницы узлов — блок `backlinks` | `<section class="related">…</section>` | preflight 4 и 6 |
@@ -121,7 +91,7 @@ null/
 
 ```
 1. правки + update_meta.py + update_counts.py
-2. счётчики в essays/index.html руками (два числа на секцию)
+2. preflight
 3. git add + commit
 4. generate_sitemap.py
 5. git commit --amend
