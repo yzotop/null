@@ -4,21 +4,11 @@
 без фреймворка. GitHub Pages деплоится из `main`, поэтому пуш в main — это
 правка сразу в прод.
 
-## Порядок при любой правке *.html
+## Порядок технических правок
 
-```
-scripts/update_meta.py            ─┐
-scripts/update_counts.py           │  до коммита
-scripts/update_reading_time.py    ─┘
-git commit
-scripts/generate_sitemap.py          после коммита: берёт lastmod из git
-git commit --amend
-scripts/preflight.py                 блокеров быть не должно
-git push
-```
-
-Карту надо перегенерировать после **любого** коммита, меняющего `*.html`, а не
-только после новой страницы: `lastmod` меняется от любой правки файла. Счётчики в `essays/index.html` обновляет `scripts/update_counts.py`.
+Запуск, проверки, генераторы и сохранение описаны в
+[README.md](README.md#работа-с-сайтом). Правила рабочей ветки приведены
+в [AGENTS.md](AGENTS.md).
 
 ## Откуда берётся работа
 
@@ -69,8 +59,7 @@ git push
   вниз. Проверочные точки — `cantor` 420, `loss-aversion` 400, `demoivre` 500,
   `1729` 480, `godel` 420: счёт обязан сходиться до единицы.
 - Не правят генерируемые файлы руками.
-- Не пушат в `main` напрямую, если правок больше одной строки: PR, `preflight`
-  в CI, потом мерж.
+- Технические коммиты сохраняют в `codex/null-cloud` по `AGENTS.md`.
 
 ## Конвенции текста
 

@@ -841,20 +841,7 @@ def summary() -> int:
     else:
         print("   блокеров нет ✓")
 
-    print("""
-   Порядок при любой правке *.html:
-
-      скрипты → commit → generate_sitemap.py → commit --amend → push
-
-   update_meta.py и update_counts.py гоняются ДО коммита.
-   generate_sitemap.py — ПОСЛЕ: он берёт lastmod из git, и у
-   незакоммиченной страницы даты нет.
-
-   Карту надо перегенерировать после ЛЮБОГО коммита, меняющего *.html,
-   а не только после новой страницы: lastmod меняется от любой правки
-   файла, включая машинную (прогон build-backlinks.js).
-
-   Счётчики в essays/index.html обновляет scripts/update_counts.py.""")
+    print("\n   Порядок обновления HTML и sitemap.xml описан в README.md, раздел «Работа с сайтом».")
     return 1 if blockers else 0
 
 
