@@ -110,9 +110,31 @@ class SiteSmokeTests(unittest.TestCase):
         first_series = "() => Chart.getChart('benford').data.datasets[0].data"
         before = self.page.evaluate(first_series)
         self.assertTrue(before)
-        self.page.locator('button[data-d="primes"]').click()
+        self.page.get_by_role("button", name="фибоначчи").focus()
+        self.page.keyboard.press("Tab")
+        primes = self.page.get_by_role("button", name="простые", exact=True)
+        expect(primes).to_be_focused()
+        self.page.keyboard.press("Space")
+        expect(primes).to_have_attribute("aria-pressed", "true")
         expect(self.page.locator("#dsName")).to_have_text("простые")
+        expect(self.page.get_by_role("status")).to_contain_text("Набор «простые»")
         self.assertNotEqual(self.page.evaluate(first_series), before)
+
+    def test_normal_distribution_has_keyboard_controls_and_summary(self):
+        self.page.goto(f"{self.base}/visuals/normal-distribution.html")
+        center = self.page.get_by_role("slider", name="среднее μ")
+        center.focus()
+        self.page.keyboard.press("ArrowRight")
+        expect(center).to_have_value("0.1")
+        expect(self.page.get_by_role("img", name="Плотность нормального распределения")
+               ).to_have_accessible_description(
+            "Пик кривой находится в точке 0.1. Около 68% значений лежат между -0.9 и 1.1."
+        )
+
+    def test_law_of_large_numbers_can_step_with_keyboard(self):
+        self.page.goto(f"{self.base}/visuals/law-of-large-numbers.html")
+        self.page.get_by_role("button", name="один бросок").press("Enter")
+        expect(self.page.locator("#lln-summary")).to_contain_text("Бросков: 1.")
 
 
 if __name__ == "__main__":

@@ -105,17 +105,19 @@
   <hr class="section-divider">
 
   <section class="visual-canvas light">
-    <canvas id="benford"></canvas>
+    <canvas id="benford" role="img" aria-label="Частота первых цифр от 1 до 9"
+            aria-describedby="benford-summary"></canvas>
   </section>
+  <p id="benford-summary" role="status"></p>
 
   <div class="visual-controls">
     <span class="group">
       <span>данные</span>
-      <button class="ds on" data-d="fibonacci">фибоначчи</button>
-      <button class="ds" data-d="primes">простые</button>
-      <button class="ds" data-d="powers2">степени 2</button>
-      <button class="ds" data-d="factorials">факториалы</button>
-      <button class="ds" data-d="random">равномерные</button>
+      <button class="ds on" data-d="fibonacci" aria-pressed="true">фибоначчи</button>
+      <button class="ds" data-d="primes" aria-pressed="false">простые</button>
+      <button class="ds" data-d="powers2" aria-pressed="false">степени 2</button>
+      <button class="ds" data-d="factorials" aria-pressed="false">факториалы</button>
+      <button class="ds" data-d="random" aria-pressed="false">равномерные</button>
     </span>
   </div>
 
@@ -385,12 +387,20 @@
       verdict.textContent = 'не подчиняется закону';
       verdict.className = 'verdict miss';
     }
+    const mostFrequent = dist.indexOf(Math.max(...dist));
+    document.getElementById('benford-summary').textContent =
+      `Набор «${ds.name}». Чаще всего числа начинаются с ${mostFrequent + 1}: ${dist[mostFrequent].toFixed(1)}%. ` +
+      `По закону Бенфорда для этой цифры ожидается ${benford[mostFrequent].toFixed(1)}%.`;
   };
 
-  document.querySelectorAll('button.ds').forEach((b) => {
+  const datasetButtons = document.querySelectorAll('button.ds');
+  datasetButtons.forEach((b) => {
     b.onclick = () => {
-      document.querySelectorAll('button.ds').forEach(x => x.classList.remove('on'));
-      b.classList.add('on');
+      datasetButtons.forEach(button => {
+        const selected = button === b;
+        button.classList.toggle('on', selected);
+        button.setAttribute('aria-pressed', selected);
+      });
       update(b.dataset.d);
     };
   });

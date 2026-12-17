@@ -157,21 +157,22 @@
   <div class="lln-wrap">
 
     <div class="lln-mode-btns">
-      <button class="lln-btn on" id="modeCoin" data-mode="coin">монетка (0/1)</button>
-      <button class="lln-btn" id="modeDice" data-mode="dice">кубик (1–6)</button>
-      <button class="lln-btn" id="modeCustom" data-mode="custom">диапазон 0–10</button>
+      <button class="lln-btn on" id="modeCoin" data-mode="coin" aria-pressed="true">монетка (0/1)</button>
+      <button class="lln-btn" id="modeDice" data-mode="dice" aria-pressed="false">кубик (1–6)</button>
+      <button class="lln-btn" id="modeCustom" data-mode="custom" aria-pressed="false">диапазон 0–10</button>
       <button class="lln-btn" id="llnReset">↺ сброс</button>
       <button class="lln-btn" id="llnPlay">▶ играть</button>
+      <button class="lln-btn" id="llnStep">один бросок</button>
     </div>
 
     <div class="lln-controls">
       <div class="lln-group">
-        <span class="lln-label" id="llnProbLabel">вероятность p</span>
+        <label class="lln-label" id="llnProbLabel" for="llnProb">вероятность p</label>
         <input type="range" id="llnProb" min="1" max="99" step="1" value="50">
         <span class="lln-val" id="llnProbV">50%</span>
       </div>
       <div class="lln-group">
-        <span class="lln-label">скорость</span>
+        <label class="lln-label" for="llnSpeed">скорость</label>
         <input type="range" id="llnSpeed" min="1" max="10" step="1" value="3">
         <span class="lln-val" id="llnSpeedV">3</span>
       </div>
@@ -197,8 +198,10 @@
     </div>
 
     <div class="lln-chart-wrap">
-      <canvas id="llnChart"></canvas>
+      <canvas id="llnChart" role="img" aria-label="Выборочное среднее по мере роста числа бросков"
+              aria-describedby="lln-summary"></canvas>
     </div>
+    <p id="lln-summary" aria-live="polite"></p>
 
     <div class="lln-legend">
       <div class="lln-legend-item"><span class="lln-swatch"></span> выборочное среднее x̄</div>
@@ -260,6 +263,8 @@
 (() => {
   const probEl  = document.getElementById('llnProb');
   const speedEl = document.getElementById('llnSpeed');
+  const summary = document.getElementById('lln-summary');
+  const modeButtons = document.querySelectorAll('.lln-mode-btns [data-mode]');
 
   const MODES = {
     coin: {
@@ -356,9 +361,12 @@
 
   function setMode(m) {
     mode = m;
-    ['coin', 'dice', 'custom'].forEach(k => {
-      document.getElementById('mode' + k.charAt(0).toUpperCase() + k.slice(1)).classList.toggle('on', k === m);
+    modeButtons.forEach(button => {
+      const selected = button.dataset.mode === m;
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', selected);
     });
+    probEl.disabled = m === 'dice';
     document.getElementById('llnProbLabel').textContent = MODES[m].probLabel;
     reset();
   }
@@ -393,6 +401,10 @@
     const m = MODES[mode];
     const ev = m.ev();
     const mean = n > 0 ? sum / n : null;
+    summary.textContent = mean === null
+      ? `Математическое ожидание: ${ev.toFixed(4)}. Бросков пока нет.`
+      : `Бросков: ${n.toLocaleString('ru')}. Среднее: ${mean.toFixed(4)}. ` +
+        `Математическое ожидание: ${ev.toFixed(4)}.`;
     document.getElementById('llnN').textContent = n.toLocaleString('ru');
     document.getElementById('llnMean').textContent = mean === null ? '—' : mean.toFixed(4);
     document.getElementById('llnEv').textContent = ev.toFixed(4);
@@ -434,6 +446,7 @@
   function stop() {
     playing = false;
     if (timer) { clearTimeout(timer); timer = null; }
+    summary.setAttribute('aria-live', 'polite');
     document.getElementById('llnPlay').textContent = '▶ играть';
   }
 
@@ -442,17 +455,20 @@
       stop();
     } else {
       playing = true;
+      summary.setAttribute('aria-live', 'off');
       document.getElementById('llnPlay').textContent = '⏸ пауза';
       loop();
     }
   }
 
   // events
-  document.getElementById('modeCoin').addEventListener('click', () => setMode('coin'));
-  document.getElementById('modeDice').addEventListener('click', () => setMode('dice'));
-  document.getElementById('modeCustom').addEventListener('click', () => setMode('custom'));
+  modeButtons.forEach(button => button.addEventListener('click', () => setMode(button.dataset.mode)));
   document.getElementById('llnReset').addEventListener('click', reset);
   document.getElementById('llnPlay').addEventListener('click', togglePlay);
+  document.getElementById('llnStep').addEventListener('click', () => {
+    stop();
+    step(1);
+  });
 
   probEl.addEventListener('input', () => {
     document.getElementById('llnProbV').textContent = probEl.value + '%';

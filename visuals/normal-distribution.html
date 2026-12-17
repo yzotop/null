@@ -164,13 +164,15 @@
 
   <div class="nd-controls">
     <div class="nd-group">
-      <span class="nd-label">μ</span>
-      <input type="range" id="muSlider" min="-3" max="3" value="0" step="0.1">
+      <label class="nd-label" for="muSlider">среднее μ</label>
+      <input type="range" id="muSlider" min="-3" max="3" value="0" step="0.1"
+             aria-describedby="nd-summary">
       <span class="nd-val" id="muVal">0.0</span>
     </div>
     <div class="nd-group">
-      <span class="nd-label">σ</span>
-      <input type="range" id="sigSlider" min="0.3" max="3" value="1" step="0.1">
+      <label class="nd-label" for="sigSlider">стандартное отклонение σ</label>
+      <input type="range" id="sigSlider" min="0.3" max="3" value="1" step="0.1"
+             aria-describedby="nd-summary">
       <span class="nd-val" id="sigVal">1.0</span>
     </div>
     <label class="nd-check-label">
@@ -203,8 +205,10 @@
   </div>
 
   <div class="nd-chart-wrap">
-    <canvas id="ndChart"></canvas>
+    <canvas id="ndChart" role="img" aria-label="Плотность нормального распределения"
+            aria-describedby="nd-summary"></canvas>
   </div>
+  <p id="nd-summary"></p>
 
   <div class="nd-legend">
     <span><span class="sw" style="background:#2c5fb6;height:2px;"></span> f(x) — плотность</span>
@@ -407,6 +411,9 @@
     sigOut.textContent = sigma.toFixed(2);
     varOut.textContent = (sigma * sigma).toFixed(2);
     peakOut.textContent = (1 / (sigma * Math.sqrt(2 * Math.PI))).toFixed(3);
+    document.getElementById('nd-summary').textContent =
+      `Пик кривой находится в точке ${mu.toFixed(1)}. Около 68% значений лежат ` +
+      `между ${(mu - sigma).toFixed(1)} и ${(mu + sigma).toFixed(1)}.`;
 
     rebuild(mu, sigma, showZones);
   }
